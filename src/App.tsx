@@ -14,6 +14,7 @@ import {
   Stethoscope,
   Send,
   Monitor,
+  PlayCircle,
   Smartphone,
   Search,
   Lock,
@@ -23,6 +24,8 @@ import {
   ChevronRight,
   Database,
 } from 'lucide-react';
+
+import { VideoCorsiSection } from './VideoCorsi';
 
 const SUPABASE_URL = 'https://erdguekuecvnolkwkzhq.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_U5lmbPuR110KbZoJwHDqNw_AvxuoGLP';
@@ -778,22 +781,6 @@ export default function App() {
               </p>
             </div>
 
-            <div className="mt-8 space-y-2 text-xs text-blue-100 bg-black/20 p-4 rounded-xl">
-              <div className="font-semibold text-white">
-                Credenziali di accesso:
-              </div>
-              <div>
-                <strong>Ente di Formazione:</strong> <code>admin.ente</code> /{' '}
-                <code>FormaSafe2026!</code>
-              </div>
-              {companies[0] && (
-                <div>
-                  <strong>Cliente ({companies[0].name}):</strong>{' '}
-                  <code>{companies[0].username}</code> /{' '}
-                  <code>{companies[0].password}</code>
-                </div>
-              )}
-            </div>
           </div>
 
           <div className="p-8 flex flex-col justify-center">
@@ -1033,6 +1020,7 @@ export default function App() {
             },
             { id: 'documents', label: 'DVR & Documenti', icon: FileText },
             { id: 'handouts', label: 'Dispense Corsi & HACCP', icon: BookOpen },
+            { id: 'videos', label: 'Video Corsi', icon: PlayCircle },
             { id: 'credentials', label: 'Credenziali Clienti', icon: KeyRound },
           ].map((t) => {
             const Icon = t.icon;
@@ -1741,6 +1729,10 @@ export default function App() {
             </div>
           )}
 
+          {enteTab === 'videos' && (
+            <VideoCorsiSection supabaseUrl={SUPABASE_URL} />
+          )}
+
           {enteTab === 'credentials' && (
             <div className="grid lg:grid-cols-3 gap-6">
               <form
@@ -1821,7 +1813,7 @@ export default function App() {
                       </div>
                       <div>
                         <strong>Username:</strong> <code>{c.username}</code> •{' '}
-                        <strong>Password:</strong> <code>{c.password}</code>
+                        <strong>Password:</strong> <code>••••••••</code>
                       </div>
                       <div>
                         Stato accesso:{' '}
@@ -2030,6 +2022,7 @@ export default function App() {
     { id: 'team', label: 'Personale & Attestati', icon: Users },
     { id: 'docs', label: 'DVR & Documenti', icon: FileText },
     { id: 'handouts', label: 'Dispense', icon: BookOpen },
+    { id: 'videos', label: 'Video Corsi', icon: PlayCircle },
     { id: 'report', label: 'Comunica Aggiornamento', icon: Send },
   ];
 
@@ -2424,6 +2417,10 @@ export default function App() {
                   ))}
                 </div>
               </div>
+            )}
+
+            {clientTab === 'videos' && (
+              <VideoCorsiSection supabaseUrl={SUPABASE_URL} />
             )}
 
             {clientTab === 'report' && myCompany && (
