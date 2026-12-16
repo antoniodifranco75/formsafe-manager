@@ -832,27 +832,6 @@ export default function App() {
               </button>
             </form>
 
-            <div className="mt-6 pt-5 border-t border-slate-200">
-              <div className="text-xs font-semibold text-slate-500 mb-2.5">
-                Accesso rapido:
-              </div>
-              <div className="grid grid-cols-2 gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => quickLogin('ente')}
-                  className="border border-blue-200 bg-blue-50 hover:bg-blue-100 text-blue-900 text-xs font-semibold py-2.5 px-3 rounded-lg cursor-pointer"
-                >
-                  Ente di Formazione
-                </button>
-                <button
-                  type="button"
-                  onClick={() => quickLogin('client', companies[0]?.id)}
-                  className="border border-teal-200 bg-teal-50 hover:bg-teal-100 text-teal-900 text-xs font-semibold py-2.5 px-3 rounded-lg cursor-pointer"
-                >
-                  Cliente (PC & App)
-                </button>
-              </div>
-            </div>
           </div>
         </div>
       </div>
