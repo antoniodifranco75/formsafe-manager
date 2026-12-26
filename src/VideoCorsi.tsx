@@ -2,16 +2,26 @@ import { useEffect, useMemo, useState } from 'react';
 import { CheckCircle2, FileText, Mail, PlayCircle, Printer, X } from 'lucide-react';
 import { VIDEO_COURSES } from './videoCorsi';
 import type { VideoCourse, VideoModule } from './videoCorsi';
+import type { VideoProgressRow } from './videoProgress';
 
 // Sezione «Video Corsi»: catalogo + player HTML5.
 // I MP4 stanno su Supabase Storage, bucket `video-corsi`, percorso
 // <slug-corso>/<nome-file>.mp4 — URL pubblico costruito da SUPABASE_URL.
-// Il progresso («modulo visto») è salvato in localStorage su questo dispositivo:
-// non è un tracciamento certificato e non sostituisce verifica finale/attestato.
+// Il progresso («modulo visto») è salvato in localStorage come copia locale e,
+// quando è noto il dipendente, anche centralmente su Supabase
+// (tabella avanzamento_videocorsi) per la scheda nel back-office ente.
+// Non sostituisce verifica finale/attestato.
 
 const STORAGE_KEY = 'formasafe-video-progress-v1';
 
 type Progress = Record<string, boolean>; // chiave: <slug>/<file>
+
+export interface VideoTrackingIdentity {
+  workerId: string;
+  companyId: string;
+  workerName: string;
+  companyName: string;
+}
 
 function loadProgress(): Progress {
   try {
@@ -176,13 +186,32 @@ function ReportFineCorso({
   );
 }
 
-export function VideoCorsiSection({ supabaseUrl, onlySlug }: { supabaseUrl: string; onlySlug?: string }) {
+export function VideoCorsiSection({
+  supabaseUrl,
+  supabaseClient,
+  onlySlug,
+  tracking,
+  trackingCandidates = [],
+}: {
+  supabaseUrl: string;
+  supabaseClient?: any;
+  onlySlug?: string;
+  tracking?: VideoTrackingIdentity | null;
+  trackingCandidates?: VideoTrackingIdentity[];
+}) {
   const courses = onlySlug ? VIDEO_COURSES.filter((c) => c.slug === onlySlug) : VIDEO_COURSES;
   const [courseSlug, setCourseSlug] = useState(courses[0]?.slug || VIDEO_COURSES[0].slug);
   const [current, setCurrent] = useState<VideoModule | null>(null);
   const [videoError, setVideoError] = useState(false);
   const [progress, setProgress] = useState<Progress>(loadProgress);
   const [showReport, setShowReport] = useState(false);
+  const [selectedWorkerId, setSelectedWorkerId] = useState(tracking?.workerId || '');
+  const [centralStatus, setCentralStatus] = useState('');
+
+  const activeTracking =
+    tracking ||
+    trackingCandidates.find((c) => c.workerId === selectedWorkerId) ||
+    null;
 
   const course: VideoCourse =
     courses.find((c) => c.slug === courseSlug) || courses[0] || VIDEO_COURSES[0];
@@ -193,13 +222,102 @@ export function VideoCorsiSection({ supabaseUrl, onlySlug }: { supabaseUrl: stri
     setShowReport(false);
   }, [courseSlug]);
 
+  // All'apertura, se il dipendente è noto, il progresso centrale Supabase
+  // integra/sovrascrive la copia locale di questo dispositivo.
+  useEffect(() => {
+    if (!supabaseClient || !activeTracking) return;
+    let cancelled = false;
+    (async () => {
+      const { data, error } = await supabaseClient
+        .from('avanzamento_videocorsi')
+        .select('*')
+        .eq('lavoratore_id', activeTracking.workerId);
+      if (cancelled) return;
+      if (error) {
+        setCentralStatus('Avanzamento centrale non ancora attivo: manca la tabella Supabase avanzamento_videocorsi.');
+        return;
+      }
+      const central: Progress = {};
+      (data as VideoProgressRow[] || []).forEach((r) => {
+        central[`${r.corso_slug}/${r.modulo_file}`] = !!r.visto;
+      });
+      // Con dipendente noto vale il dato centrale: niente contaminazione
+      // dal progresso locale di un altro corsista sullo stesso dispositivo.
+      setProgress(central);
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(central));
+      setCentralStatus(`Avanzamento salvato centralmente per ${activeTracking.workerName}.`);
+    })();
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [supabaseClient, activeTracking?.workerId]);
+
+  const saveCentralProgress = async (
+    targetCourse: VideoCourse,
+    mod: VideoModule,
+    seen: boolean,
+    nextProgress: Progress,
+  ) => {
+    if (!supabaseClient || !activeTracking) return;
+    const now = new Date().toISOString();
+    const seenInCourse = targetCourse.modules.filter(
+      (m) => nextProgress[`${targetCourse.slug}/${m.file}`],
+    ).length;
+    const completed = seen && seenInCourse === targetCourse.modules.length;
+
+    const { data: existing } = await supabaseClient
+      .from('avanzamento_videocorsi')
+      .select('iniziato_il')
+      .eq('lavoratore_id', activeTracking.workerId)
+      .eq('corso_slug', targetCourse.slug)
+      .eq('modulo_file', mod.file)
+      .maybeSingle();
+
+    const { error } = await supabaseClient
+      .from('avanzamento_videocorsi')
+      .upsert(
+        {
+          lavoratore_id: activeTracking.workerId,
+          azienda_id: activeTracking.companyId,
+          corso_slug: targetCourse.slug,
+          corso_titolo: targetCourse.title,
+          modulo_file: mod.file,
+          modulo_titolo: mod.title,
+          visto: seen,
+          iniziato_il: existing?.iniziato_il || (seen ? now : null),
+          visto_il: seen ? now : null,
+          completato_il: completed ? now : null,
+          aggiornato_il: now,
+        },
+        { onConflict: 'lavoratore_id,corso_slug,modulo_file' },
+      );
+
+    if (error) {
+      setCentralStatus('Avanzamento centrale non salvato: manca la tabella Supabase avanzamento_videocorsi.');
+      return;
+    }
+
+    // Data di completamento coerente su tutti i moduli del corso;
+    // se un modulo viene deselezionato, il completamento viene annullato.
+    await supabaseClient
+      .from('avanzamento_videocorsi')
+      .update({ completato_il: completed ? now : null, aggiornato_il: now })
+      .eq('lavoratore_id', activeTracking.workerId)
+      .eq('corso_slug', targetCourse.slug);
+
+    setCentralStatus(
+      completed
+        ? `Corso completato e salvato centralmente per ${activeTracking.workerName}.`
+        : `Avanzamento salvato centralmente per ${activeTracking.workerName}.`,
+    );
+  };
+
   const toggleSeen = (mod: VideoModule) => {
     const key = `${course.slug}/${mod.file}`;
-    setProgress((prev) => {
-      const next = { ...prev, [key]: !prev[key] };
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-      return next;
-    });
+    const seen = !progress[key];
+    const next = { ...progress, [key]: seen };
+    setProgress(next);
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+    void saveCentralProgress(course, mod, seen, next);
   };
 
   const seenCount = (c: VideoCourse) =>
@@ -227,10 +345,32 @@ export function VideoCorsiSection({ supabaseUrl, onlySlug }: { supabaseUrl: stri
         <h2 className="text-base font-bold text-slate-900">Video Corsi</h2>
         <p className="text-xs text-slate-500 mt-1">
           Lezioni video dei corsi di formazione. Seleziona un corso e un modulo
-          per avviare la riproduzione; segna i moduli come visti per seguire
-          l'avanzamento su questo dispositivo.
+          per avviare la riproduzione; i moduli visti aggiornano
+          l'avanzamento nella scheda del dipendente.
         </p>
       </div>
+
+      {!tracking && trackingCandidates.length > 0 && (
+        <label className="block text-xs font-semibold text-slate-600">
+          Dipendente che sta seguendo il videocorso
+          <select
+            value={selectedWorkerId}
+            onChange={(e) => setSelectedWorkerId(e.target.value)}
+            className="mt-1 block w-full max-w-md border border-slate-300 rounded-lg px-3 py-2 text-sm font-normal bg-white"
+          >
+            <option value="">Seleziona il dipendente</option>
+            {trackingCandidates.map((c) => (
+              <option key={c.workerId} value={c.workerId}>{c.workerName}</option>
+            ))}
+          </select>
+        </label>
+      )}
+
+      {centralStatus && (
+        <div className="text-xs text-slate-600 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2">
+          {centralStatus}
+        </div>
+      )}
 
       <div className="flex flex-wrap gap-2">
         {courses.map((c) => {

@@ -26,6 +26,8 @@ import {
 } from 'lucide-react';
 
 import { VideoCorsiSection } from './VideoCorsi';
+import { summarizeWorkerVideoProgress } from './videoProgress';
+import type { VideoProgressRow } from './videoProgress';
 
 const SUPABASE_URL = 'https://erdguekuecvnolkwkzhq.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_U5lmbPuR110KbZoJwHDqNw_AvxuoGLP';
@@ -46,6 +48,16 @@ function formatDate(dateStr: string | null | undefined) {
     day: '2-digit',
     month: '2-digit',
     year: 'numeric',
+  });
+}
+
+function formatDateTime(dateStr: string | null | undefined) {
+  if (!dateStr) return '—';
+  const dt = new Date(dateStr);
+  if (Number.isNaN(dt.getTime())) return '—';
+  return dt.toLocaleString('it-IT', {
+    day: '2-digit', month: '2-digit', year: 'numeric',
+    hour: '2-digit', minute: '2-digit',
   });
 }
 
@@ -150,6 +162,8 @@ export default function App() {
   const [documents, setDocuments] = useState<any[]>([]);
   const [handouts, setHandouts] = useState<any[]>([]);
   const [requests, setRequests] = useState<any[]>([]);
+  const [videoProgress, setVideoProgress] = useState<VideoProgressRow[]>([]);
+  const [videoProgressError, setVideoProgressError] = useState('');
   const [loading, setLoading] = useState(true);
   const [dbError, setDbError] = useState('');
   const [saving, setSaving] = useState(false);
@@ -214,7 +228,7 @@ export default function App() {
     setLoading(true);
     setDbError('');
     try {
-      const [azRes, lavRes, attRes, docRes, dispRes, reqRes] =
+      const [azRes, lavRes, attRes, docRes, dispRes, reqRes, videoRes] =
         await Promise.all([
           supabase
             .from('aziende')
@@ -240,6 +254,10 @@ export default function App() {
             .from('segnalazioni_clienti')
             .select('*')
             .order('created_at', { ascending: false }),
+          supabase
+            .from('avanzamento_videocorsi')
+            .select('*')
+            .order('aggiornato_il', { ascending: false }),
         ]);
 
       if (azRes.error) throw azRes.error;
@@ -326,6 +344,16 @@ export default function App() {
         proposedRoles: r.ruoli_proposti || ['Dipendente'],
         notes: r.note || '',
       }));
+
+      // La tabella avanzamento è separata: se non è ancora stata creata in
+      // Supabase, il resto di FormaSafe deve continuare a funzionare.
+      if (videoRes.error) {
+        setVideoProgress([]);
+        setVideoProgressError('Tabella avanzamento_videocorsi non ancora attiva su Supabase.');
+      } else {
+        setVideoProgress((videoRes.data || []) as VideoProgressRow[]);
+        setVideoProgressError('');
+      }
 
       setCompanies(mappedCompanies);
       setWorkers(mappedWorkers);
@@ -1412,6 +1440,63 @@ export default function App() {
                           );
                         })}
                       </div>
+
+                      <div className="border-t border-slate-100 pt-3 space-y-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <h3 className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
+                            <PlayCircle className="w-4 h-4 text-blue-800" />
+                            Avanzamento videocorsi
+                          </h3>
+                          {videoProgressError && (
+                            <span className="text-[11px] font-semibold text-amber-800 bg-amber-50 border border-amber-200 rounded-full px-2.5 py-1">
+                              Salvataggio centrale da attivare su Supabase
+                            </span>
+                          )}
+                        </div>
+                        {(() => {
+                          const summaries = summarizeWorkerVideoProgress(
+                            w.courses,
+                            videoProgress.filter((r) => r.lavoratore_id === w.id),
+                          );
+                          if (!summaries.length) {
+                            return (
+                              <p className="text-xs text-slate-500">
+                                Nessun videocorso collegato agli attestati di questo dipendente.
+                              </p>
+                            );
+                          }
+                          return (
+                            <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-3">
+                              {summaries.map((v) => (
+                                <div key={v.course.slug} className="border border-slate-200 rounded-lg p-3 space-y-2 bg-slate-50">
+                                  <div className="flex items-start justify-between gap-2">
+                                    <div className="font-semibold text-xs text-slate-900">{v.course.title}</div>
+                                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border shrink-0 ${
+                                      v.status === 'Completato'
+                                        ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
+                                        : v.status === 'In corso'
+                                          ? 'bg-blue-100 text-blue-800 border-blue-300'
+                                          : 'bg-slate-100 text-slate-700 border-slate-300'
+                                    }`}>{v.status}</span>
+                                  </div>
+                                  <div className="flex justify-between text-[11px] text-slate-600">
+                                    <span>{v.seen}/{v.total} moduli visti</span>
+                                    <strong>{v.pct}%</strong>
+                                  </div>
+                                  <div className="h-2 bg-white border border-slate-200 rounded-full overflow-hidden">
+                                    <div className="h-full bg-emerald-600 transition-all" style={{ width: `${v.pct}%` }} />
+                                  </div>
+                                  <div className="text-[11px] text-slate-500 space-y-0.5">
+                                    <div>Inizio: {formatDateTime(v.startedAt)}</div>
+                                    <div>Ultimo modulo: {formatDateTime(v.lastSeenAt)}</div>
+                                    <div>Completamento: {formatDateTime(v.completedAt)}</div>
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                          );
+                        })()}
+                      </div>
                     </div>
                   );
                 })}
@@ -1776,7 +1861,7 @@ export default function App() {
           )}
 
           {enteTab === 'videos' && (
-            <VideoCorsiSection supabaseUrl={SUPABASE_URL} />
+            <VideoCorsiSection supabaseUrl={SUPABASE_URL} supabaseClient={supabase} />
           )}
 
           {enteTab === 'credentials' && (
@@ -2012,6 +2097,25 @@ export default function App() {
 
   // VISTA CORSISTA: solo corso formazione lavoratori art. 37
   if (session.role === 'corsista') {
+    const corsistaAccess = companies.find((c) => c.id === session.companyId);
+    const corsistaCompany = companies.find(
+      (c) => isRealCompany(c) && corsistaAccess && corsistaBelongsToCompany(corsistaAccess, c),
+    );
+    const corsistaWorkers = corsistaCompany
+      ? workers.filter((w) => w.companyId === corsistaCompany.id)
+      : [];
+    const namedWorker = corsistaWorkers.find((w) =>
+      normalizeName(`${corsistaAccess?.name || ''} ${corsistaAccess?.sector || ''}`).includes(normalizeName(w.fullName)),
+    );
+    const corsistaWorker = namedWorker || (corsistaWorkers.length === 1 ? corsistaWorkers[0] : null);
+    const corsistaTracking = corsistaCompany && corsistaWorker
+      ? {
+          workerId: corsistaWorker.id,
+          companyId: corsistaCompany.id,
+          workerName: corsistaWorker.fullName,
+          companyName: corsistaCompany.name,
+        }
+      : null;
     return (
       <div className="min-h-screen bg-slate-100 text-slate-900 p-4 lg:p-8">
         <div className="max-w-4xl mx-auto space-y-4">
@@ -2024,7 +2128,7 @@ export default function App() {
               <LogOut className="w-4 h-4" /> Esci
             </button>
           </header>
-          <VideoCorsiSection supabaseUrl={SUPABASE_URL} onlySlug="lavoratori-art37" />
+          <VideoCorsiSection supabaseUrl={SUPABASE_URL} supabaseClient={supabase} onlySlug="lavoratori-art37" tracking={corsistaTracking} />
         </div>
       </div>
     );
@@ -2486,7 +2590,16 @@ export default function App() {
             )}
 
             {clientTab === 'videos' && (
-              <VideoCorsiSection supabaseUrl={SUPABASE_URL} />
+              <VideoCorsiSection
+                supabaseUrl={SUPABASE_URL}
+                supabaseClient={supabase}
+                trackingCandidates={myWorkers.map((w) => ({
+                  workerId: w.id,
+                  companyId: myCompany.id,
+                  workerName: w.fullName,
+                  companyName: myCompany.name,
+                }))}
+              />
             )}
 
             {clientTab === 'report' && myCompany && (
