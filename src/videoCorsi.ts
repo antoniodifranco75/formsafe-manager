@@ -2,7 +2,7 @@
 // I file MP4 NON sono nel bundle: vivono su Supabase Storage, bucket `video-corsi`,
 // con percorso <slug-corso>/<nome-file>.mp4
 export interface VideoModule { title: string; duration: string; file: string }
-export interface VideoCourse { slug: string; title: string; modules: VideoModule[] }
+export interface VideoCourse { slug: string; folder?: string; title: string; modules: VideoModule[] }
 export const VIDEO_COURSES: VideoCourse[] = [
   { slug: "lavoratori-art37", title: "Formazione lavoratori art. 37 (generale + specifica rischio basso)", modules: [
     { title: "G01 — Modulo introduttivo (pilota approvato)", duration: "0:09:24", file: "modulo-pilota-formazione-generale.mp4" },
@@ -231,5 +231,33 @@ export const VIDEO_COURSES: VideoCourse[] = [
     { title: "C10 — Agenti chimici, polveri, rumore e vibrazioni", duration: "0:31:18", file: "c10-agenti-chimici-polveri-rumore-e-vibrazioni.mp4" },
     { title: "C11 — Subappalto, lavoratori autonomi e contrasto all'irregolarità", duration: "0:30:56", file: "c11-subappalto-lavoratori-autonomi-e-contrasto-all-irregolarita.mp4" },
     { title: "C12 — Vigilanza dell'affidataria, ispezioni e chiusura del cantiere", duration: "0:31:17", file: "c12-vigilanza-dell-affidataria-ispezioni-e-chiusura-del-cantiere.mp4" },
+  ] },
+  { slug: "haccp-base-6-ore", folder: "haccp-base", title: "HACCP base 6 ore", modules: [
+    { title: "H01 — Introduzione alla sicurezza alimentare e al sistema HACCP", duration: "0:30:07", file: "h01-introduzione-alla-sicurezza-alimentare-e-al-sistema-haccp.mp4" },
+    { title: "H02 — Normativa, responsabilità dell'operatore, autocontrollo e formazione", duration: "0:32:17", file: "h02-normativa-responsabilita-dell-operatore-autocontrollo-e-formazione.mp4" },
+    { title: "H03 — Pericoli biologici: batteri, virus, parassiti e muffe", duration: "0:31:30", file: "h03-pericoli-biologici-batteri-virus-parassiti-e-muffe.mp4" },
+    { title: "H04 — Pericoli chimici, fisici e allergeni", duration: "0:29:00", file: "h04-pericoli-chimici-fisici-e-allergeni.mp4" },
+    { title: "H05 — Igiene personale, salute, mani, abbigliamento e comportamenti", duration: "0:28:20", file: "h05-igiene-personale-salute-mani-abbigliamento-e-comportamenti.mp4" },
+    { title: "H06 — Pulizia e sanificazione di locali e attrezzature, detergenti, piano di pulizia e controllo degli infestanti", duration: "0:31:21", file: "h06-pulizia-e-sanificazione-di-locali-e-attrezzature-detergenti-piano-di-p.mp4" },
+    { title: "H07 — Ricevimento, fornitori, stoccaggio, rotazione, tracciabilità ed etichettatura", duration: "0:29:16", file: "h07-ricevimento-fornitori-stoccaggio-rotazione-tracciabilita-ed-etichettat.mp4" },
+    { title: "H08 — Catena del freddo, temperature, conservazione, scongelamento", duration: "0:29:42", file: "h08-catena-del-freddo-temperature-conservazione-scongelamento.mp4" },
+    { title: "H09 — Preparazione, cottura, raffreddamento, riscaldamento e mantenimento", duration: "0:29:29", file: "h09-preparazione-cottura-raffreddamento-riscaldamento-e-mantenimento.mp4" },
+    { title: "H10 — Contaminazioni crociate e gestione allergeni nel servizio", duration: "0:29:08", file: "h10-contaminazioni-crociate-e-gestione-allergeni-nel-servizio.mp4" },
+    { title: "H11 — Prerequisiti, analisi dei pericoli, CCP, limiti critici, monitoraggio, azioni correttive e verifica", duration: "0:29:58", file: "h11-prerequisiti-analisi-dei-pericoli-ccp-limiti-critici-monitoraggio-azio.mp4" },
+    { title: "H12 — Documentazione, schede di autocontrollo, non conformità, reclami, ritiro e richiamo, cultura della sicurezza alimentare", duration: "0:29:54", file: "h12-documentazione-schede-di-autocontrollo-non-conformita-reclami-ritiro-e.mp4" },
+  ] },
+  { slug: "haccp-specifico-6-ore", folder: "haccp-base", title: "HACCP specifico 6 ore", modules: [
+    { title: "H01 — Introduzione alla sicurezza alimentare e al sistema HACCP", duration: "0:30:07", file: "h01-introduzione-alla-sicurezza-alimentare-e-al-sistema-haccp.mp4" },
+    { title: "H02 — Normativa, responsabilità dell'operatore, autocontrollo e formazione", duration: "0:32:17", file: "h02-normativa-responsabilita-dell-operatore-autocontrollo-e-formazione.mp4" },
+    { title: "H03 — Pericoli biologici: batteri, virus, parassiti e muffe", duration: "0:31:30", file: "h03-pericoli-biologici-batteri-virus-parassiti-e-muffe.mp4" },
+    { title: "H04 — Pericoli chimici, fisici e allergeni", duration: "0:29:00", file: "h04-pericoli-chimici-fisici-e-allergeni.mp4" },
+    { title: "H05 — Igiene personale, salute, mani, abbigliamento e comportamenti", duration: "0:28:20", file: "h05-igiene-personale-salute-mani-abbigliamento-e-comportamenti.mp4" },
+    { title: "H06 — Pulizia e sanificazione di locali e attrezzature, detergenti, piano di pulizia e controllo degli infestanti", duration: "0:31:21", file: "h06-pulizia-e-sanificazione-di-locali-e-attrezzature-detergenti-piano-di-p.mp4" },
+    { title: "H07 — Ricevimento, fornitori, stoccaggio, rotazione, tracciabilità ed etichettatura", duration: "0:29:16", file: "h07-ricevimento-fornitori-stoccaggio-rotazione-tracciabilita-ed-etichettat.mp4" },
+    { title: "H08 — Catena del freddo, temperature, conservazione, scongelamento", duration: "0:29:42", file: "h08-catena-del-freddo-temperature-conservazione-scongelamento.mp4" },
+    { title: "H09 — Preparazione, cottura, raffreddamento, riscaldamento e mantenimento", duration: "0:29:29", file: "h09-preparazione-cottura-raffreddamento-riscaldamento-e-mantenimento.mp4" },
+    { title: "H10 — Contaminazioni crociate e gestione allergeni nel servizio", duration: "0:29:08", file: "h10-contaminazioni-crociate-e-gestione-allergeni-nel-servizio.mp4" },
+    { title: "H11 — Prerequisiti, analisi dei pericoli, CCP, limiti critici, monitoraggio, azioni correttive e verifica", duration: "0:29:58", file: "h11-prerequisiti-analisi-dei-pericoli-ccp-limiti-critici-monitoraggio-azio.mp4" },
+    { title: "H12 — Documentazione, schede di autocontrollo, non conformità, reclami, ritiro e richiamo, cultura della sicurezza alimentare", duration: "0:29:54", file: "h12-documentazione-schede-di-autocontrollo-non-conformita-reclami-ritiro-e.mp4" },
   ] },
 ];
