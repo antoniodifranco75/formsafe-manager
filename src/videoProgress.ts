@@ -57,13 +57,33 @@ export function videoCourseSlugForCertificate(title: string, area = ''): string 
   return null;
 }
 
-export function assignedVideoCourses(certificates: any[] = []): VideoCourse[] {
-  const slugs = new Set<string>();
+export function assignedVideoCourses(certificates: any[] = [], assignedSlugs: string[] = []): VideoCourse[] {
+  const slugs = new Set<string>(assignedSlugs.filter(Boolean));
   certificates.forEach((c) => {
     const slug = videoCourseSlugForCertificate(c.title || c.titolo_corso || '', c.area || '');
     if (slug) slugs.add(slug);
   });
   return VIDEO_COURSES.filter((c) => slugs.has(c.slug));
+}
+
+/** Ricava i corsi assegnati dalla descrizione dell'accesso corsista
+ * (es. "Corsista formazione lavoratori / HACCP — Azienda"), così la scheda
+ * mostra subito l'avanzamento anche a 0%, prima dell'attestato. */
+export function videoCourseSlugsForAssignmentText(text: string): string[] {
+  const t = normalize(text);
+  const slugs = new Set<string>();
+  if (t.includes('haccp') && t.includes('specific')) slugs.add('haccp-specifico-6-ore');
+  else if (t.includes('haccp')) slugs.add('haccp-base-6-ore');
+  if (t.includes('antincendio') && (t.includes('livello 2') || t.includes('livello ii'))) slugs.add('antincendio-livello-2');
+  else if (t.includes('antincendio') || t.includes('incendi')) slugs.add('antincendio-livello-1');
+  if (t.includes('primo soccorso')) slugs.add('primo-soccorso');
+  if (t.includes('dlspp') || (t.includes('rspp') && t.includes('modulo comune'))) slugs.add('dlspp-8-ore');
+  if (t.includes('datore')) slugs.add('datore-16-ore');
+  if (t.includes('rls') || t.includes('rappresentante dei lavoratori') || t.includes('rappresentante lavoratori')) slugs.add('rls-32-ore');
+  if (t.includes('preposto')) slugs.add('preposto-12-ore');
+  if (t.includes('cantieri')) slugs.add('cantieri-6-ore');
+  if (t.includes('formazione lavoratori') || t.includes('lavoratori art 37') || t.includes('lavoratori rischio')) slugs.add('lavoratori-art37');
+  return [...slugs];
 }
 
 function earliest(values: Array<string | null | undefined>) {
@@ -79,9 +99,10 @@ function latest(values: Array<string | null | undefined>) {
 export function summarizeWorkerVideoProgress(
   certificates: any[] = [],
   rows: VideoProgressRow[] = [],
+  assignedSlugs: string[] = [],
 ): VideoCourseSummary[] {
   const coursesBySlug = new Map<string, VideoCourse>();
-  assignedVideoCourses(certificates).forEach((c) => coursesBySlug.set(c.slug, c));
+  assignedVideoCourses(certificates, assignedSlugs).forEach((c) => coursesBySlug.set(c.slug, c));
   rows.forEach((r) => {
     const course = VIDEO_COURSES.find((c) => c.slug === r.corso_slug);
     if (course) coursesBySlug.set(course.slug, course);

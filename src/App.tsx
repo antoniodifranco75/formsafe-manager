@@ -26,7 +26,7 @@ import {
 } from 'lucide-react';
 
 import { VideoCorsiSection } from './VideoCorsi';
-import { summarizeWorkerVideoProgress } from './videoProgress';
+import { summarizeWorkerVideoProgress, videoCourseSlugsForAssignmentText } from './videoProgress';
 import type { VideoProgressRow } from './videoProgress';
 
 const SUPABASE_URL = 'https://erdguekuecvnolkwkzhq.supabase.co';
@@ -148,6 +148,34 @@ function corsistaBelongsToCompany(corsista: any, company: any) {
   return hay.includes(words.join(' ')) || hay.includes(words.slice(0, 2).join(' '));
 }
 
+function assignedSlugsForWorker(worker: any, companies: any[], assignedCourses: any[] = []) {
+  const slugs = new Set<string>();
+  assignedCourses
+    .filter((a) => a.lavoratore_id === worker.id || a.workerId === worker.id)
+    .forEach((a) => { if (a.corso_slug || a.courseSlug) slugs.add(a.corso_slug || a.courseSlug); });
+  companies
+    .filter((c) => !isRealCompany(c))
+    .filter((c) => normalizeName(c.name).includes(normalizeName(worker.fullName)))
+    .forEach((c) => videoCourseSlugsForAssignmentText(`${c.sector} ${c.name}`).forEach((slug) => slugs.add(slug)));
+  return [...slugs];
+}
+async function openCertificateCopy(fileUrl: string) {
+  if (!fileUrl) return;
+  if (/^https?:\/\//i.test(fileUrl)) { window.open(fileUrl, '_blank', 'noopener,noreferrer'); return; }
+  const path = fileUrl.replace(/^attestati\//, '');
+  const { data, error } = await supabase.storage.from('attestati').createSignedUrl(path, 3600);
+  if (error || !data?.signedUrl) { alert('Copia attestato non ancora disponibile in FormaSafe.'); return; }
+  window.open(data.signedUrl, '_blank', 'noopener,noreferrer');
+}
+function dedupeDocuments(docs: any[]) {
+  const seen = new Map<string, any>();
+  docs.forEach((d) => {
+    const key = `${d.companyId}|${normalizeName(d.title).split(' ').sort().join(' ')}`;
+    const prev = seen.get(key);
+    if (!prev || (!prev.fileUrl && d.fileUrl) || String(d.notes || '').includes('Persona associata')) seen.set(key, d);
+  });
+  return [...seen.values()];
+}
 function todayISO() {
   const now = new Date();
   const y = now.getFullYear();
@@ -164,6 +192,7 @@ export default function App() {
   const [requests, setRequests] = useState<any[]>([]);
   const [videoProgress, setVideoProgress] = useState<VideoProgressRow[]>([]);
   const [videoProgressError, setVideoProgressError] = useState('');
+  const [assignedCourses, setAssignedCourses] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [dbError, setDbError] = useState('');
   const [saving, setSaving] = useState(false);
@@ -228,7 +257,7 @@ export default function App() {
     setLoading(true);
     setDbError('');
     try {
-      const [azRes, lavRes, attRes, docRes, dispRes, reqRes, videoRes] =
+      const [azRes, lavRes, attRes, docRes, dispRes, reqRes, videoRes, assignedRes] =
         await Promise.all([
           supabase
             .from('aziende')
@@ -258,6 +287,10 @@ export default function App() {
             .from('avanzamento_videocorsi')
             .select('*')
             .order('aggiornato_il', { ascending: false }),
+          supabase
+            .from('corsi_assegnati')
+            .select('*')
+            .order('creato_il', { ascending: true }),
         ]);
 
       if (azRes.error) throw azRes.error;
@@ -309,6 +342,7 @@ export default function App() {
             issueDate: att.data_rilascio,
             validityMonths: courseValidityMonths(att.titolo_corso, att.area, att.validita_mesi),
             certificateCode: att.codice_attestato,
+            fileUrl: att.file_url || '',
           })),
       }));
 
@@ -320,6 +354,7 @@ export default function App() {
         uploadDate: d.data_caricamento,
         version: d.revisione || 'Rev. 01',
         notes: d.note || '',
+        fileUrl: d.file_url || '',
       }));
 
       const mappedHandouts = (dispRes.data || []).map((h: any) => ({
@@ -355,6 +390,9 @@ export default function App() {
         setVideoProgressError('');
       }
 
+      // corsi_assegnati è opzionale finché la tabella non è creata in Supabase:
+      // in quel caso le assegnazioni si ricavano dagli accessi corsista.
+      setAssignedCourses(assignedRes.error ? [] : (assignedRes.data || []));
       setCompanies(mappedCompanies);
       setWorkers(mappedWorkers);
       setDocuments(mappedDocs);
@@ -854,7 +892,10 @@ export default function App() {
                   value={loginUsername}
                   onChange={(e) => setLoginUsername(e.target.value)}
                   placeholder="es. osteria.borgo oppure admin.ente"
-                  className="w-full border border-slate-300 rounded-lg px-3.5 py-2.5 text-sm"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  className="w-full border border-slate-300 rounded-lg px-3.5 py-3 text-base font-semibold text-white bg-slate-900 placeholder:text-slate-300 caret-white"
                 />
               </div>
               <div>
@@ -866,7 +907,10 @@ export default function App() {
                   value={loginPassword}
                   onChange={(e) => setLoginPassword(e.target.value)}
                   placeholder="Inserisci la password"
-                  className="w-full border border-slate-300 rounded-lg px-3.5 py-2.5 text-sm"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  className="w-full border border-slate-300 rounded-lg px-3.5 py-3 text-base font-semibold text-white bg-slate-900 placeholder:text-slate-300 caret-white"
                 />
               </div>
 
@@ -904,9 +948,9 @@ export default function App() {
     const companyWorkers = workers.filter(
       (w) => w.companyId === activeCompany?.id
     );
-    const companyDocs = documents.filter(
+    const companyDocs = dedupeDocuments(documents.filter(
       (d) => d.companyId === activeCompany?.id
-    );
+    ));
 
     const filteredWorkers = companyWorkers.filter((w) => {
       const matchesSearch =
@@ -1405,35 +1449,20 @@ export default function App() {
                                     : 'Registra Conseguimento'}
                                 </button>
 
-                                {c.certificateCode && (
+                                {c.fileUrl ? (
                                   <button
                                     type="button"
-                                    onClick={() =>
-                                      triggerTextDownload(
-                                        `${
-                                          c.certificateCode
-                                        }_${w.fullName.replaceAll(
-                                          ' ',
-                                          '_'
-                                        )}.txt`,
-                                        `ATTESTATO DI FORMAZIONE\nAzienda: ${
-                                          activeCompany.name
-                                        }\nLavoratore: ${w.fullName} (CF: ${
-                                          w.fiscalCode
-                                        })\nCorso: ${c.title} (${
-                                          c.hours
-                                        } ore)\nCodice Attestato: ${
-                                          c.certificateCode
-                                        }\nData Rilascio: ${formatDate(
-                                          c.issueDate
-                                        )}\nScadenza: ${formatDate(expiry)}\n`
-                                      )
-                                    }
-                                    className="inline-flex items-center gap-1 text-[11px] text-slate-600 hover:text-slate-900 cursor-pointer"
+                                    onClick={() => openCertificateCopy(c.fileUrl)}
+                                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-800 hover:text-emerald-950 cursor-pointer"
                                   >
                                     <Download className="w-3.5 h-3.5" />
-                                    Attestato
+                                    Copia attestato
                                   </button>
+                                ) : (
+                                  <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-800">
+                                    <FileText className="w-3.5 h-3.5" />
+                                    Copia da caricare
+                                  </span>
                                 )}
                               </div>
                             </div>
@@ -1457,11 +1486,12 @@ export default function App() {
                           const summaries = summarizeWorkerVideoProgress(
                             w.courses,
                             videoProgress.filter((r) => r.lavoratore_id === w.id),
+                            assignedSlugsForWorker(w, companies, assignedCourses),
                           );
                           if (!summaries.length) {
                             return (
                               <p className="text-xs text-slate-500">
-                                Nessun videocorso collegato agli attestati di questo dipendente.
+                                Nessun corso assegnato o attestato collegato a questo dipendente.
                               </p>
                             );
                           }
@@ -1701,27 +1731,13 @@ export default function App() {
                         Aggiornato il {formatDate(d.uploadDate)}
                       </div>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        triggerTextDownload(
-                          `${d.title
-                            .toLowerCase()
-                            .replaceAll(/[^a-z0-9]+/g, '_')}.txt`,
-                          `DOCUMENTO AZIENDALE: ${d.title}\nCategoria: ${
-                            d.category
-                          } (${d.version})\nAzienda: ${
-                            activeCompany.name
-                          }\nData: ${formatDate(d.uploadDate)}\nNote: ${
-                            d.notes
-                          }\n`
-                        )
-                      }
-                      className="inline-flex items-center gap-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold px-3.5 py-2 rounded-lg cursor-pointer"
-                    >
-                      <Download className="w-3.5 h-3.5" />
-                      Scarica
-                    </button>
+                    {d.fileUrl ? (
+                      <button type="button" onClick={() => openCertificateCopy(d.fileUrl)} className="inline-flex items-center gap-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold px-3.5 py-2 rounded-lg cursor-pointer">
+                        <Download className="w-3.5 h-3.5" /> Apri documento
+                      </button>
+                    ) : (
+                      <span className="inline-flex items-center gap-1.5 text-amber-800 text-xs font-semibold px-3.5 py-2">Copia da caricare</span>
+                    )}
                   </div>
                 ))}
               </div>
@@ -2138,7 +2154,7 @@ export default function App() {
   const myCompany =
     companies.find((c) => c.id === session.companyId) || companies[0];
   const myWorkers = workers.filter((w) => w.companyId === myCompany?.id);
-  const myDocs = documents.filter((d) => d.companyId === myCompany?.id);
+  const myDocs = dedupeDocuments(documents.filter((d) => d.companyId === myCompany?.id));
   const myRequests = requests.filter((r) => r.companyId === myCompany?.id);
 
   const myUrgentItems: any[] = [];
@@ -2448,33 +2464,12 @@ export default function App() {
                                     </span>
                                   </div>
                                 </div>
-                                {c.certificateCode && (
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      triggerTextDownload(
-                                        `${
-                                          c.certificateCode
-                                        }_${w.fullName.replaceAll(
-                                          ' ',
-                                          '_'
-                                        )}.txt`,
-                                        `ATTESTATO DI FORMAZIONE\nAzienda: ${
-                                          myCompany?.name
-                                        }\nLavoratore: ${w.fullName}\nCorso: ${
-                                          c.title
-                                        }\nCodice: ${
-                                          c.certificateCode
-                                        }\nRilascio: ${formatDate(
-                                          c.issueDate
-                                        )}\nScadenza: ${formatDate(exp)}\n`
-                                      )
-                                    }
-                                    className="inline-flex items-center gap-1 bg-slate-900 text-white text-[11px] font-semibold px-2.5 py-1.5 rounded-lg shrink-0 cursor-pointer"
-                                  >
-                                    <Download className="w-3 h-3" />
-                                    Scarica
+                                {c.fileUrl ? (
+                                  <button type="button" onClick={() => openCertificateCopy(c.fileUrl)} className="inline-flex items-center gap-1 bg-slate-900 text-white text-[11px] font-semibold px-2.5 py-1.5 rounded-lg shrink-0 cursor-pointer">
+                                    <Download className="w-3 h-3" /> Copia attestato
                                   </button>
+                                ) : (
+                                  <span className="text-[11px] font-semibold text-amber-800 shrink-0">Copia da caricare</span>
                                 )}
                               </div>
                             );
@@ -2506,25 +2501,13 @@ export default function App() {
                       </div>
                       <p className="text-xs text-slate-600 mt-0.5">{d.notes}</p>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        triggerTextDownload(
-                          `${d.title
-                            .toLowerCase()
-                            .replaceAll(/[^a-z0-9]+/g, '_')}.txt`,
-                          `DOCUMENTO: ${d.title}\nAzienda: ${
-                            myCompany?.name
-                          }\nVersione: ${d.version}\nData: ${formatDate(
-                            d.uploadDate
-                          )}\nNote: ${d.notes}\n`
-                        )
-                      }
-                      className="inline-flex items-center gap-1.5 bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold px-3 py-2 rounded-lg cursor-pointer"
-                    >
-                      <Download className="w-3.5 h-3.5" />
-                      Scarica Documento
-                    </button>
+                    {d.fileUrl ? (
+                      <button type="button" onClick={() => openCertificateCopy(d.fileUrl)} className="inline-flex items-center gap-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold px-3.5 py-2 rounded-lg cursor-pointer">
+                        <Download className="w-3.5 h-3.5" /> Apri documento
+                      </button>
+                    ) : (
+                      <span className="inline-flex items-center gap-1.5 text-amber-800 text-xs font-semibold px-3.5 py-2">Copia da caricare</span>
+                    )}
                   </div>
                 ))}
               </div>
