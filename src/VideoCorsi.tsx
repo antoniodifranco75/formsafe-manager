@@ -176,15 +176,16 @@ function ReportFineCorso({
   );
 }
 
-export function VideoCorsiSection({ supabaseUrl }: { supabaseUrl: string }) {
-  const [courseSlug, setCourseSlug] = useState(VIDEO_COURSES[0].slug);
+export function VideoCorsiSection({ supabaseUrl, onlySlug }: { supabaseUrl: string; onlySlug?: string }) {
+  const courses = onlySlug ? VIDEO_COURSES.filter((c) => c.slug === onlySlug) : VIDEO_COURSES;
+  const [courseSlug, setCourseSlug] = useState(courses[0]?.slug || VIDEO_COURSES[0].slug);
   const [current, setCurrent] = useState<VideoModule | null>(null);
   const [videoError, setVideoError] = useState(false);
   const [progress, setProgress] = useState<Progress>(loadProgress);
   const [showReport, setShowReport] = useState(false);
 
   const course: VideoCourse =
-    VIDEO_COURSES.find((c) => c.slug === courseSlug) || VIDEO_COURSES[0];
+    courses.find((c) => c.slug === courseSlug) || courses[0] || VIDEO_COURSES[0];
 
   useEffect(() => {
     setCurrent(null);
@@ -217,7 +218,7 @@ export function VideoCorsiSection({ supabaseUrl }: { supabaseUrl: string }) {
   }, [course, progress]);
 
   const videoUrl = current
-    ? `${supabaseUrl}/storage/v1/object/public/video-corsi/${course.slug}/${current.file}`
+    ? `${supabaseUrl}/storage/v1/object/public/video-corsi/${course.folder || course.slug}/${current.file}`
     : '';
 
   return (
@@ -232,7 +233,7 @@ export function VideoCorsiSection({ supabaseUrl }: { supabaseUrl: string }) {
       </div>
 
       <div className="flex flex-wrap gap-2">
-        {VIDEO_COURSES.map((c) => {
+        {courses.map((c) => {
           const active = c.slug === courseSlug;
           return (
             <button
@@ -306,6 +307,8 @@ export function VideoCorsiSection({ supabaseUrl }: { supabaseUrl: string }) {
               key={videoUrl}
               src={videoUrl}
               controls
+              playsInline
+              preload="metadata"
               className="w-full max-w-3xl rounded-xl bg-black"
               onError={() => setVideoError(true)}
               onEnded={() => {
